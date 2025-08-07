@@ -1,156 +1,90 @@
-'use client';
-// app/TimeTracker/page.tsx
-export const dynamic = 'force-dynamic';
+"use client";
+import { useState, useEffect } from "react";
+import FilterMultiSelects from '@/components/FilterMultiSelects';
 
-import { useState, useEffect } from 'react';
-import { Table, Spinner, Alert } from 'react-bootstrap';
-import { MultiSelect } from 'primereact/multiselect';
-import { Dropdown } from 'primereact/dropdown';
-
-interface TrackedRow {
-  member: string;
-  email: string;
-  project: string;
-  total: string;
+interface ReportItem {
+  date:string;
+  member:string;
+  project_id: number;
+  project_name: string;
+  hour:string;
+  total_seconds: number;
 }
 
-const allColumns = [
-  { label: 'Member',  value: 'member'  },
-  { label: 'Email',   value: 'email'   },
-  { label: 'Project', value: 'project' },
-  { label: 'Total',   value: 'total'   },
-];
-
-const timeOptions = [
-  { label: 'By Day',   value: 'day'   },
-  { label: 'By Week',  value: 'week'  },
-  { label: 'By Month', value: 'month' },
-];
-
-export default function TimeTrackerPage() {
-  const [activeTab, setActiveTab]             = useState<'hours'|'amount'>('hours');
-  const [selectedTime, setSelectedTime]       = useState<'day'|'week'|'month'>('day');
-  const [selectedColumns, setSelectedColumns] = useState<string[]>(allColumns.map(c=>c.value));
-  const [data, setData]                       = useState<TrackedRow[]>([]);
-  const [loading, setLoading]                 = useState<boolean>(false);
-  const [error, setError]                     = useState<string|null>(null);
+export default function TimeRequestTabs() {
+  const [reports, setReports] = useState<ReportItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      setError(null);
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setError('Not authenticated');
+      setLoading(false);
+      return;
+    }
 
-      try {
-        const token = localStorage.getItem('token');
-        if (!token) {
-          throw new Error('Authentication token not found.');
-        }
+    fetch('http://127.0.0.1:8000/api/reports/tracked-hours/', {
+      headers: { Authorization: `Token ${token}` }
+    })
+      .then(res => {
+        if (!res.ok) throw new Error('Failed to load report');
+        return res.json();
+      })
+      .then((data: ReportItem[]) => setReports(data))
+      .catch(err => setError(err.message))
+      .finally(() => setLoading(false));
+  }, []);
 
-        const qs = `?type=${activeTab}&range=${selectedTime}`;
-        const res = await fetch(`http://127.0.0.1:8000/api/tracker/${qs}`, {
-          headers: { Authorization: `Token ${token}` },
-        });
+  const formatHours = (secs: number) => {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    return `${h}h ${m}m`;
+  };
 
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(text || res.statusText);
-        }
-
-        const rows: TrackedRow[] = await res.json();
-        setData(rows);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [activeTab, selectedTime]);
+  if (loading) return <p>Loading report...</p>;
+  if (error) return <p className="text-danger">{error}</p>;
 
   return (
-    <div className="container mt-5">
-      {/* Tabs + Controls */}
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <div className="d-flex">
-          {(['hours','amount'] as const).map(tab => (
-            <button
-              key={tab}
-              className={`tabButton ${activeTab===tab ? 'active':''}`}
-              onClick={() => setActiveTab(tab)}
-              style={{
-                padding: '0.5rem 1rem',
-                marginRight: '0.5rem',
-                border: activeTab===tab ? '2px solid #6f42c1' : '1px solid #ccc',
-                borderRadius: '4px',
-                background: activeTab===tab ? '#f8f0fc' : 'white'
-              }}
-            >
-              {tab.charAt(0).toUpperCase() + tab.slice(1)}
-            </button>
-          ))}
-        </div>
-
-        <div className="d-flex gap-3">
-          <MultiSelect
-            value={selectedColumns}
-            options={allColumns}
-            onChange={e => setSelectedColumns(e.value as string[])}
-            optionLabel="label"
-            display="chip"
-            placeholder="Show Columns"
-            className="w-14rem"
-          />
-          <Dropdown
-            value={selectedTime}
-            options={timeOptions}
-            onChange={e => setSelectedTime(e.value as 'day'|'week'|'month')}
-            placeholder="Time Range"
-            className="w-12rem"
-          />
-        </div>
+    <div className="container-fluid py-4">
+      <div className="row mb-4">
+        <div className="col-lg-12 d-flex justify-content-between align-items-center gap-2">
+          <h2 className="page-heading-wrapper">Tracked Hours</h2>
+          <div className="d-flex justify-content-between align-items-center gap-2">
+           
+            <button className="btn g-btn">Export</button>
+            </div>
+            </div>
+            </div>
+      <div className="d-flex justify-content-start mb-4">
+        <FilterMultiSelects />
       </div>
 
-      {/* Loading / Error */}
-      {loading && (
-        <div className="text-center py-5">
-          <Spinner animation="border" role="status">
-            <span className="visually-hidden">Loading…</span>
-          </Spinner>
-        </div>
-      )}
-      {error && <Alert variant="danger">{error}</Alert>}
-
-      {/* Data Table */}
-      {!loading && !error && (
-        <div className="table-responsive">
-          <Table hover className="text-center">
-            <thead style={{ background: '#6f42c1', color: 'white' }}>
-              <tr>
-                {selectedColumns.map(col => (
-                  <th key={col}>{allColumns.find(c=>c.value===col)?.label}</th>
-                ))}
+      <div className="table-responsive g-table-wrap g-t-scroll">
+        <h1 className="table-heading">Tracked Hours Report</h1>
+        <table className="w-full table g-table">
+          <thead>
+            <tr className="text-white" style={{ backgroundColor: '#A54EF5' }}>
+              <th>Date</th>
+              <th>Members</th>
+              <th>Project</th>
+              <th>Hours</th>
+              <th>Total Hours</th>
+            </tr>
+          </thead>
+          <tbody>
+            {reports.map((r, idx) => (
+              <tr key={idx} style={{ backgroundColor: '#F7ECFF' }}>
+                <td className="px-4 py-3">{r.date}</td>
+                <td className="px-4 py-3">{r.member}</td>
+                <td className="px-4 py-3">{r.project_name}</td>
+                <td className="px-4 py-3">{r.hour}</td>
+                <td className="px-4 py-3">{formatHours(r.total_seconds)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {data.map((row, idx) => (
-                <tr key={idx} style={{ background: '#f4eaff' }}>
-                  {selectedColumns.map(col => (
-                    <td key={col}>{(row as any)[col]}</td>
-                  ))}
-                </tr>
-              ))}
-              {data.length === 0 && (
-                <tr>
-                  <td colSpan={selectedColumns.length} className="text-muted py-4">
-                    No records to display.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </Table>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
